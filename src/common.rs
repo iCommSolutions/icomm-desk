@@ -2357,7 +2357,59 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+// iCommDesk comes in two editions built from the same source. The program's own file name says
+// which one it is, and that name survives installation:
+//   iCommDesk.exe       for customers: shows an ID and password, and can only be connected to
+//   iCommDesk-Tech.exe  for iComm's staff: everything
+const ICOMM_TECH_APP_NAME: &str = "iCommDesk-Tech";
+
+fn apply_icomm_edition() {
+    let is_tech = std::env::current_exe()
+        .ok()
+        .and_then(|x| x.file_stem().map(|x| x.to_string_lossy().to_lowercase()))
+        .map_or(false, |x| x == ICOMM_TECH_APP_NAME.to_lowercase());
+    let set = |m: &std::sync::RwLock<HashMap<String, String>>, items: &[(&str, &str)]| {
+        let mut m = m.write().unwrap();
+        for (k, v) in items {
+            m.insert(k.to_string(), v.to_string());
+        }
+    };
+    // The app carries iComm's name and signature, so it only ever talks to iComm's server.
+    set(
+        &config::OVERWRITE_SETTINGS,
+        &[
+            ("custom-rendezvous-server", config::RENDEZVOUS_SERVERS[0]),
+            ("relay-server", ""),
+            ("api-server", ""),
+            ("key", config::RS_PUB_KEY),
+        ],
+    );
+    // Sign-in and the shared address book need RustDesk's paid server.
+    set(
+        &config::HARD_SETTINGS,
+        &[("disable-account", "Y"), ("disable-ab", "Y")],
+    );
+    set(
+        &config::BUILTIN_SETTINGS,
+        &[("hide-server-settings", "Y"), ("register-device", "N")],
+    );
+    if is_tech {
+        *config::APP_NAME.write().unwrap() = ICOMM_TECH_APP_NAME.to_owned();
+    } else {
+        set(&config::HARD_SETTINGS, &[("conn-type", "incoming")]);
+        // Digits only, so it is easy to read out on the phone. Eight of them to make up for it.
+        set(
+            &config::DEFAULT_SETTINGS,
+            &[
+                ("allow-numeric-one-time-password", "Y"),
+                ("temporary-password-length", "8"),
+            ],
+        );
+    }
+}
+
 pub fn load_custom_client() {
+    apply_icomm_edition();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());

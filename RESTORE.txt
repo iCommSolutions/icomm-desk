@@ -1,0 +1,2 @@
+28 December 2026. First version, never released. Customers still use RustDesk 1.5.0 from icommsolutions.co.uk/connect,
+which does not depend on this repository.

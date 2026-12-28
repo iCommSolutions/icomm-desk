@@ -289,7 +289,7 @@ class _RegularAccessButtonState extends State<_RegularAccessButton> {
                   const SizedBox(height: 12),
                   SelectableText(password!,
                       style: const TextStyle(
-                          fontSize: 19, fontWeight: FontWeight.w600)),
+                          fontSize: 17, fontWeight: FontWeight.w600)),
                 ],
         ),
         actions: password == null

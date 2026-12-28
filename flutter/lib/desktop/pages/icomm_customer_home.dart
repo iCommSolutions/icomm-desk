@@ -1,5 +1,6 @@
 // iCommDesk: what a customer sees. Added by iComm Solutions, 2026. AGPL-3.0, like the rest.
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,8 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
+import 'package:flutter_hbb/models/state_model.dart';
+import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 const double kIcommCustomerWidth = 340;
@@ -155,7 +158,9 @@ class IcommCustomerFooter extends StatelessWidget {
           TextButton(
             onPressed: onInstall,
             child: const Text('Keep on this PC'),
-          ),
+          )
+        else if (bind.mainIsInstalled())
+          const Flexible(child: _RegularAccessButton()),
         const Spacer(),
         OutlinedButton(
           onPressed: () {
@@ -169,5 +174,171 @@ class IcommCustomerFooter extends StatelessWidget {
         ),
       ]),
     );
+  }
+}
+
+/// On a PC that iComm looks after: one button that makes a strong password for this PC, so we can
+/// connect without anybody reading one out. The same button switches it off again.
+class _RegularAccessButton extends StatefulWidget {
+  const _RegularAccessButton({Key? key}) : super(key: key);
+
+  @override
+  State<_RegularAccessButton> createState() => _RegularAccessButtonState();
+}
+
+class _RegularAccessButtonState extends State<_RegularAccessButton> {
+  bool _isOn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final isOn =
+        await bind.mainGetCommon(key: 'permanent-password-set') == 'true';
+    if (mounted) setState(() => _isOn = isOn);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: _isOn ? _showOff : _showOn,
+      child: Text(_isOn ? 'Regular access is on' : 'Set up regular access',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13)),
+    );
+  }
+
+  // Letters and digits that are not mistaken for each other when read out.
+  static String _newPassword() {
+    const upper = 'ABCDEFGHJKMNPQRTUVWXY';
+    const lower = 'abcdefghjkmnpqrtuvwxy';
+    const digits = '346789';
+    final random = Random.secure();
+    String pick(String from) => from[random.nextInt(from.length)];
+    return List.generate(
+        4,
+        (_) =>
+            pick(upper) +
+            pick(lower) +
+            pick(lower) +
+            pick(digits)).join('-');
+  }
+
+  void _showOn() {
+    // Whoever is connected must not be able to give themselves a way back in.
+    if (stateGlobal.videoConnCount > 0) {
+      showToast('End the remote session first, then do this at the PC.');
+      return;
+    }
+    String? password;
+    var error = '';
+    var busy = false;
+    gFFI.dialogManager.show((setState, close, context) {
+      turnOn() async {
+        setState(() {
+          busy = true;
+          error = '';
+        });
+        var problem = '';
+        final fresh = _newPassword();
+        if (!await callMainCheckSuperUserPermission()) {
+          problem = 'Windows did not give permission, so nothing has changed.';
+        } else if (!await bind.mainSetPermanentPasswordWithResult(
+            password: fresh)) {
+          problem = 'That did not work, so nothing has changed.';
+        } else {
+          await gFFI.serverModel.setVerificationMethod(kUseBothPasswords);
+          await gFFI.serverModel.updatePasswordModel();
+          await _refresh();
+        }
+        setState(() {
+          busy = false;
+          error = problem;
+          if (problem.isEmpty) password = fresh;
+        });
+      }
+
+      return CustomAlertDialog(
+        title: Text(password == null
+            ? 'Set up regular access'
+            : 'Regular access is on'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: password == null
+              ? [
+                  const Text(
+                      'iComm will be able to connect to this PC at any time, '
+                      'without anyone here reading out a password.\n\n'
+                      'Only do this if you have agreed it with us. You can '
+                      'switch it off here whenever you like.'),
+                  if (error.isNotEmpty)
+                    Text(error, style: const TextStyle(color: Colors.red))
+                        .marginOnly(top: 12),
+                ]
+              : [
+                  const Text('Give this password to iComm. It is for this PC '
+                      'only and will not be shown again.'),
+                  const SizedBox(height: 12),
+                  SelectableText(password!,
+                      style: const TextStyle(
+                          fontSize: 19, fontWeight: FontWeight.w600)),
+                ],
+        ),
+        actions: password == null
+            ? [
+                dialogButton('Cancel',
+                    onPressed: busy ? null : close, isOutline: true),
+                dialogButton('Turn on', onPressed: busy ? null : turnOn),
+              ]
+            : [
+                dialogButton('Copy', isOutline: true, onPressed: () {
+                  Clipboard.setData(ClipboardData(text: password!));
+                  showToast(translate('Copied'));
+                }),
+                dialogButton('Done', onPressed: close),
+              ],
+        onCancel: busy ? null : close,
+      );
+    });
+  }
+
+  void _showOff() {
+    var error = '';
+    gFFI.dialogManager.show((setState, close, context) {
+      turnOff() async {
+        if (!await bind.mainSetPermanentPasswordWithResult(password: '')) {
+          setState(() => error = 'That did not work. Regular access is on.');
+          return;
+        }
+        await gFFI.serverModel.updatePasswordModel();
+        await _refresh();
+        close();
+      }
+
+      return CustomAlertDialog(
+        title: const Text('Regular access is on'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('iComm can connect to this PC at any time. If you '
+                'switch it off, you will read us a one-time password instead.'),
+            if (error.isNotEmpty)
+              Text(error, style: const TextStyle(color: Colors.red))
+                  .marginOnly(top: 12),
+          ],
+        ),
+        actions: [
+          dialogButton('Switch it off', onPressed: turnOff, isOutline: true),
+          dialogButton('Leave it on', onPressed: close),
+        ],
+        onCancel: close,
+      );
+    });
   }
 }

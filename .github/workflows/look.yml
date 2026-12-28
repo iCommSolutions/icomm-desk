@@ -43,6 +43,48 @@ jobs:
             Get-Process | Where-Object ProcessName -like 'iCommDesk*' | Stop-Process -Force
             Start-Sleep 3
           }
+      # As on a PC we look after: installed, then regular access switched on.
+      - name: Install the customer app and set up regular access
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          Add-Type -TypeDefinition @"
+          using System; using System.Runtime.InteropServices;
+          public struct R { public int L, T, Rt, B; }
+          public class W {
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
+          }
+          "@
+          function Shot($n) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+            $i.Save("$pwd/shots/$n.png")
+          }
+          Start-Process "app/iCommDesk.exe" -ArgumentList "--silent-install"
+          Start-Sleep 60
+          $exe = "$env:ProgramFiles\iCommDesk\iCommDesk.exe"
+          Get-Service *iCommDesk* | Format-Table Name, Status
+          if (-not (Test-Path $exe)) { Write-Error "not installed"; exit 1 }
+          Get-Process iCommDesk -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Stop-Process -Force
+          Start-Process $exe
+          Start-Sleep 25
+          Shot "installed"
+          $h = (Get-Process iCommDesk | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+          [W]::SetForegroundWindow($h) | Out-Null
+          $r = New-Object R; [W]::GetWindowRect($h, [ref]$r) | Out-Null
+          "window $($r.L),$($r.T) to $($r.Rt),$($r.B)"
+          function Click($x, $y) {
+            [W]::SetCursorPos($r.L + $x, $r.T + $y) | Out-Null; Start-Sleep -Milliseconds 400
+            [W]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80
+            [W]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 4
+          }
+          Click 125 474
+          Shot "regular-1-ask"
+
       - name: Save the pictures
         if: always()
         shell: bash

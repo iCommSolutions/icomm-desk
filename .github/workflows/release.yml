@@ -1,0 +1,38 @@
+# Publishes the signed customer app from a finished build, for the website to pick up.
+# It refuses anything that is not validly signed by iComm. The staff app is not published.
+name: Release the customer app
+
+on:
+  workflow_dispatch:
+    inputs:
+      run: { type: string, required: true, description: "Build run that was signed" }
+      tag: { type: string, required: true, description: "For example v1.5.0-icomm.1" }
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: iCommDesk-windows
+          path: out
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - name: Check the signature, then publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RUN: ${{ inputs.run }}
+        run: |
+          $s = Get-AuthenticodeSignature out/iCommDesk.exe
+          if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'O=iComm (Communications|Solutions) Limited') { throw "Not signed by iComm: $($s.Status)" }
+          $sha = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN" -q .head_sha
+          $hash = (Get-FileHash out/iCommDesk.exe).Hash.ToLower()
+          $notes = "iCommDesk for Windows, for iComm Solutions customers. Based on RustDesk 1.5.0. SHA-256: $hash. The source code is attached below, under AGPL-3.0."
+          gh release create $env:TAG out/iCommDesk.exe -R $env:GITHUB_REPOSITORY --target $sha --title "iCommDesk $env:TAG" --notes $notes
+          if ($LASTEXITCODE) { exit 1 }

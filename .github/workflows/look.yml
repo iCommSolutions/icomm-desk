@@ -84,6 +84,14 @@ jobs:
           }
           Click 125 474
           Shot "regular-1-ask"
+          Click 228 402
+          Start-Sleep 6
+          Shot "regular-2-on"
+          Stop-Process -Id (Get-Process iCommDesk | Where-Object MainWindowHandle -ne 0).Id -Force
+          Start-Sleep 2
+          Start-Process $exe
+          Start-Sleep 15
+          Shot "regular-3-after"
 
       - name: Save the pictures
         if: always()

@@ -160,8 +160,11 @@ class IcommCustomerFooter extends StatelessWidget {
             child: const Text('Keep on this PC'),
           )
         else if (bind.mainIsInstalled())
-          const Flexible(child: _RegularAccessButton()),
-        const Spacer(),
+          const Expanded(
+              child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _RegularAccessButton())),
+        if (onInstall != null || !bind.mainIsInstalled()) const Spacer(),
         OutlinedButton(
           onPressed: () {
             SystemNavigator.pop();

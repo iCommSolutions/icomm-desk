@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ["**.md"]
+    paths-ignore: ["**.md", "**.txt", ".github/workflows/look.yml"]
 
 permissions:
   contents: read
@@ -289,36 +289,11 @@ jobs:
           name: iCommDesk-windows${{ vars.SIGNING != 'on' && '-unsigned' || '' }}
           path: out
 
-  # Start the finished programs on a clean Windows PC and photograph them, so a broken or badly
-  # laid out build is caught before anybody downloads it.
   look:
     needs: package
-    runs-on: windows-2022
-    steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: iCommDesk-windows*
-          path: app
-          merge-multiple: true
-      - name: Open each one and take a picture
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-          mkdir shots | Out-Null
-          foreach ($e in 'iCommDesk','iCommDesk-Tech') {
-            Start-Process "app/$e.exe"
-            Start-Sleep 45
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
-            $i.Save("$pwd/shots/$e.png")
-            Get-Process | Where-Object ProcessName -like 'iCommDesk*' | Format-Table ProcessName, MainWindowTitle, Path
-            if (-not (Get-Process -Name $e -ErrorAction SilentlyContinue)) { Write-Error "$e did not start" }
-            Get-Process | Where-Object ProcessName -like 'iCommDesk*' | Stop-Process -Force
-            Start-Sleep 3
-          }
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: always()
-        with:
-          name: screenshots
-          path: shots
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/look.yml
+    with:
+      run: ${{ github.run_id }}

@@ -6,10 +6,13 @@ app_path=$1
 identity=$2
 entitlements=$3
 
-sign_args=(--force --options runtime --sign "$identity")
+sign_args=(--force --sign "$identity")
 if [[ "$identity" != "-" ]]; then
-  sign_args+=(--timestamp)
+  sign_args+=(--options runtime --timestamp)
 fi
+# With a local signature ("-") the hardened runtime must stay off: it only loads libraries from the
+# same Apple team, a local signature has none, and the app dies at launch. GitHub's Macs run with
+# System Integrity Protection off, so they do not show it.
 
 frameworks_path="$app_path/Contents/Frameworks"
 if [[ -d "$frameworks_path" ]]; then

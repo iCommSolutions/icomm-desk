@@ -3,10 +3,10 @@
 Remote support from [iComm Solutions](https://www.icommsolutions.co.uk), Northampton. It is
 [RustDesk](https://github.com/rustdesk/rustdesk) 1.5.0 with iComm's name, look and server built in.
 
-There are two Windows programs, made from the same source:
+There are two programs, made from the same source, for Windows and Mac:
 
-- **iCommDesk.exe** is for customers. It shows an ID and a one-time password, and can only be connected to.
-- **iCommDesk-Tech.exe** is for iComm's staff. It has everything: remote control, file transfer, chat, terminal and so on.
+- **iCommDesk** is for customers. It shows an ID and a one-time password, and can only be connected to.
+- **iCommDesk-Tech** is for iComm's staff. It has everything: remote control, file transfer, chat, terminal and so on.
 
 ## What we changed
 

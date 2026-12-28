@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "**.txt", ".github/workflows/look.yml"]
+    paths-ignore: ["**.md", "**.txt", ".github/workflows/look.yml", ".github/workflows/icommdesk-mac.yml", ".github/scripts/icomm-mac-editions.sh", "flutter/macos/**"]
 
 permissions:
   contents: read

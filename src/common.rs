@@ -2364,10 +2364,14 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 const ICOMM_TECH_APP_NAME: &str = "iCommDesk-Tech";
 
 fn apply_icomm_edition() {
-    let is_tech = std::env::current_exe()
-        .ok()
-        .and_then(|x| x.file_stem().map(|x| x.to_string_lossy().to_lowercase()))
-        .map_or(false, |x| x == ICOMM_TECH_APP_NAME.to_lowercase());
+    let is_tech_name = |x: Option<&std::ffi::OsStr>| {
+        x.map_or(false, |x| x.eq_ignore_ascii_case(ICOMM_TECH_APP_NAME))
+    };
+    let is_tech = std::env::current_exe().map_or(false, |x| {
+        // On a Mac the background program inside the app is called "service", so go by the app too.
+        is_tech_name(x.file_stem())
+            || (cfg!(target_os = "macos") && x.ancestors().any(|x| is_tech_name(x.file_stem())))
+    });
     let set = |m: &std::sync::RwLock<HashMap<String, String>>, items: &[(&str, &str)]| {
         let mut m = m.write().unwrap();
         for (k, v) in items {

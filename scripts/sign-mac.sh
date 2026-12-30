@@ -35,17 +35,20 @@ P
 
 sign() { codesign --force --options runtime --timestamp --sign "$id" "$@"; }
 
-# Safari unzips downloads by itself, other browsers leave the .zip.
+# Only the final builds, known by their fingerprints, so that an older download is never signed.
 mkdir -p "$work/in" "$out"
-for arch in aarch64 x86_64; do
-  for name in iCommDesk iCommDesk-Tech; do
-    f=$(find "$from" -maxdepth 2 -name "$name-$arch.dmg" -print 2>/dev/null | head -1)
-    if [ -n "$f" ]; then cp "$f" "$work/in/"; continue; fi
-    z=$(find "$from" -maxdepth 1 -name "iCommDesk-mac-$arch-unsigned*.zip" -print 2>/dev/null | head -1)
-    [ -n "$z" ] || stop "cannot find the $arch download in $from."
-    unzip -oq "$z" "$name-$arch.dmg" -d "$work/in"
-  done
-done
+get() {
+  local arch=$1 want=$2 link=$3 z found=""
+  while IFS= read -r -d '' z; do
+    if [ "$(shasum -a 256 "$z" | cut -d' ' -f1)" = "$want" ]; then found=$z; break; fi
+  done < <(find "$from" -maxdepth 1 -name "iCommDesk-mac-$arch-unsigned*.zip" -print0)
+  [ -n "$found" ] || stop "the final $arch build is not in $from. Download it here: $link"
+  echo "Using: $(basename "$found")"
+  unzip -oq "$found" "iCommDesk-$arch.dmg" "iCommDesk-Tech-$arch.dmg" -d "$work/in"
+}
+runs=https://github.com/iCommSolutions/icomm-desk/actions/runs
+get aarch64 9dde252960c58940f47ed5400386fc57dbbd9a281781f492f4ba0b35fdd5a41c "$runs/52398343737/artifacts/18093613508"
+get x86_64 5b561cc0607784abf1495d2dbb2326716de416b6489c1a763cf3b1ff2c5850a7 "$runs/52390312137/artifacts/18091309877"
 
 for dmg in "$work"/in/*.dmg; do
   file=$(basename "$dmg"); name=${file%-*}

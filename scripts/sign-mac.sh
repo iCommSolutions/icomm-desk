@@ -23,6 +23,17 @@ id=$(echo "$ids" | grep -i icomm | head -1 || true)
 echo "Signing as: $id"
 xcrun notarytool history --keychain-profile icomm-notary >/dev/null 2>&1 || stop "Apple's checking service is not set up (icomm-notary)."
 
+# Without this macOS asks for the password again for every one of the ~200 files signed.
+# It lets Apple's own tools (and nothing else) use the signing key. macOS asks for the password itself.
+keychain="$HOME/Library/Keychains/login.keychain-db"
+echo; echo "Type your Mac login password and press Return. Nothing shows as you type."
+until security set-key-partition-list -S apple-tool:,apple: -s "$keychain" >/dev/null; do
+  tries=$((${tries:-0} + 1))
+  [ "$tries" -lt 3 ] || stop "the Mac login password was not accepted."
+  echo "That did not work. Try again."
+done
+echo "Password accepted. If a box still appears, type the same password and click Always Allow."
+
 cat > "$work/app.entitlements" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
